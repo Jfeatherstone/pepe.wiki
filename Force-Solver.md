@@ -33,6 +33,23 @@ and
 
 <img src="https://render.githubusercontent.com/render/math?math=\vec v"> is the vector from the center of the particle to the force contact, and <img src="https://render.githubusercontent.com/render/math?math=\vec c"> is the chord for a given force. The sums (and the index <img src="https://render.githubusercontent.com/render/math?math=i">) run over every force acting on the particle, characterized by a magnitude <img src="https://render.githubusercontent.com/render/math?math=f_i">, angular position <img src="https://render.githubusercontent.com/render/math?math=\beta_i">, and contact angle <img src="https://render.githubusercontent.com/render/math?math=\alpha_i">.
 
+## Differences from Past Implementations
+
+This is certainly not the first library to implement this method to solve for the vector contact forces given a photoelastic image. Other openly available versions include:
+
+- [Jonathan Kollmer's PeGS](https://github.com/jekollmer/PEGS)
+- [Olivier Lantsoght's PeGS_Py](https://git.immc.ucl.ac.be/olantsoght/pegs_py)
+
+In the case that someone has previously used either of these libraries (which are implemented very similarly), we would like to make note of a few structural and practical differences.
+
+- In most physical scenarios, it is most common to write coordinates, as [x,y], whereas in image processing, it is also common to use [y,x]. This library uses the latter [y,x] convention pretty much everywhere, whereas the two previously mentioned libraries use [x,y]. Be sure to verify that any data about particle centers or other positions are reversed. This can be easily done with array slicing simply by doing something along the lines of `center[::-1]` (just make sure that you are indexing the correct dimension).
+
+- Almost all positions/lengths/etc. are kept in units of pixels. Some methods may require physical units, for which you may need to pass a parameter along the lines of `pxPerMeter` -- but you should never convert to mm/cm/m manually unless explicitly stated. This decision is made to keep construction of masks and other image filtering objects very simple and straightforward.
+
+- This version does not center around a `particle` struct that contains all of the information about any given particle. The various quantities (active forces, positions, angles, etc.) are left to the user's organization scheme. My reasoning here is that this is much more extensible, since we are not tied to a particular system to run every single analysis -- ie. if we want to quickly test some method, we do not need to spend any time organizing every possible parameter a particle could have into a struct. See the test notebooks for examples of what this looks like, though it is very Python-ish, and thus shouldn't be too jarring to anyone that has worked with numpy/scipy/etc. before.
+
+- 
+
 ## Optimization Methods
 
 After making an initial guess about the location, direction, and magnitude of each force acting on the particle, we refine these values using a nonlinear fit to the analytic solution discussed earlier. There are several different possible optimization methods that can be used, which will likely vary in the final accuracy and evaluation speed. In this section, we discuss several of the methods that can be passed to the `pepe.analysis.forceOptimize()` function via the `method` keyword argument.
@@ -52,9 +69,9 @@ We only optimize beta (the position of the contact) and the magnitude of the for
 
 ### Basic Method Comparison
 
-Below we have a comparison of the error for the four different optimization schemes (with all other options set to default), which includes a comparison to the error before optimization. All four schemes show great improvement over the initial guess, with `nelder`/`bfgsb` showing the most consistently accurate results. `powell` can achieve more accurate results than the other schemes, but does not achieve these consistently.
+Below we have a comparison of the error for the four different optimization schemes (with all other options set to default), which includes a comparison to the error before optimization. All four schemes show great improvement over the initial guess, with `nelder`/`bfgsb` showing the most consistently accurate results. `powell` can achieve more accurate results than the other schemes, but does not achieve these consistently. `cobyla` did actually quite well, especially considering that it failed on several particles in the data you see below.
 
-![image]()
+![image](https://raw.githubusercontent.com/Jfeatherstone/pepe/master/images/optimization_methods/error_comparison.png)
 
 It is important to note that all of the test particles were only optimized for a set number of evaluations (in this case, 300), and so there is potential that some methods will become more accurate with more evaluations, while others will not. While the `lmfit.minimize()` function (and the `scipy` method that it wraps around) can detect convergence and exit before this evaluation limit is reached, that did not happen often in these tests. That being said, an error that is consistently less than .01 Newtons (as in nearly every case here), should be suitable for many applications. In the case that more accuracy is needed, the number of evaluations can be increased at the cost of computation time/power.
 
@@ -62,9 +79,13 @@ It is important to note that all of the test particles were only optimized for a
 
 Because these tests are conducted with synthetic data, it is important to test the robustness of the results for cases that are more directly applicable to experiments, which include various types of error. Here, we introduce various levels of noise (randomly generated from a uniform distribution) while solving for the vector forces.
 
-![image]()
+![image](https://raw.githubusercontent.com/Jfeatherstone/pepe/master/images/optimization_methods/noise_level_comparison.png)
 
+As expected, the accuracy of the solver decreases quite considerably with an increase in noise, but this is still reasonably accurate, considering that the images for that last data point look like this:
 
+![image](https://raw.githubusercontent.com/Jfeatherstone/pepe/master/images/optimization_methods/noisy_sample.png)
+
+(If your data is worse than that, I would recommend focusing on your experimental setup before you fine tune this analysis...)
 
 ## References
 
