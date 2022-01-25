@@ -39,15 +39,32 @@ After making an initial guess about the location, direction, and magnitude of ea
 
 **tl;dr**
 
-- `method='powell'` can give the highest accuracy (as low as \~.01% error), but evaluation times are long  (\~3000 function calls) and it is not always stable.
-- `method='cobyla'` evaluates the fastest (\~50 function calls), but is not as accurate (~%10 error) 
-- `method='nelder'` or `method='bfgs'` are the middle of the road with moderate accuracy (\~.1%-1% error) and evaluation time (\~200 function calls)
+- `method='nelder'` or `method='bfgsb'` are the middle of the road with quite good accuracy (typical error: 10<sup>-3</sup> N) and reasonable evaluation time. These options are pretty much equivalent, and are recommended for most use cases.
+- `method='powell'` can give the highest accuracy (typical error: 10<sup>-3</sup> - 10<sup>-4</sup> N), but convergence takes a while, and it is not always stable.
+- `method='cobyla'` evaluates the fastest, but is not as accurate (typical error: 10<sup>-2</sup> N).
+
 
 **Test Cases**
 
-In the following sections, we test the various optimization methods using the same randomly generated set of synthetic data. Of the 20 test cases, there can be anywhere between 2-4 forces acting on the particle, and the initial guesses have been manually verified to be at least somewhat close to the correct answer (they detect all of the forces, etc.). A uniform distribution of noise is added to the images, giving a signal-to-noise ratio of approximately 20:1.
+In the following sections, we test the various optimization methods using the same randomly generated set of synthetic data. Of the 20 test cases, there can be anywhere between 2-4 forces acting on the particle, and the initial guesses have been manually verified to be at least somewhat close to the correct answer (they detect all of the forces, etc.). Unless otherwise specified, a uniform distribution of noise is added to the images, giving a signal-to-noise ratio of approximately 20:1.
 
-The evaluation times are measured for the optimizations running on my personal laptop (GS65 Stealth Thin 8RE REV:1.0), which has an Intel i7-8750H (12) @ 4.100GHz processor.
+We only optimize beta (the position of the contact) and the magnitude of the force in the next few sections. Alpha is not included as a free parameter in the optimization because we most commonly see radial forces in a system of circular disks. One can attempt to optimize all three parameters at once using the `parametersToFit` keyword argument in `pepe.analysis.forceOptimize()`, but this often runs into issues of dimensionality. It is recommended to instead optimize for two parameters (eg. force and beta) and then optimize again for another two parameters, included the previously fixed one (eg. force and alpha).
+
+### Basic Method Comparison
+
+Below we have a comparison of the error for the four different optimization schemes (with all other options set to default), which includes a comparison to the error before optimization. All four schemes show great improvement over the initial guess, with `nelder`/`bfgsb` showing the most consistently accurate results. `powell` can achieve more accurate results than the other schemes, but does not achieve these consistently.
+
+![image]()
+
+It is important to note that all of the test particles were only optimized for a set number of evaluations (in this case, 300), and so there is potential that some methods will become more accurate with more evaluations, while others will not. While the `lmfit.minimize()` function (and the `scipy` method that it wraps around) can detect convergence and exit before this evaluation limit is reached, that did not happen often in these tests. That being said, an error that is consistently less than .01 Newtons (as in nearly every case here), should be suitable for many applications. In the case that more accuracy is needed, the number of evaluations can be increased at the cost of computation time/power.
+
+### Noise Level Comparison
+
+Because these tests are conducted with synthetic data, it is important to test the robustness of the results for cases that are more directly applicable to experiments, which include various types of error. Here, we introduce various levels of noise (randomly generated from a uniform distribution) while solving for the vector forces.
+
+![image]()
+
+
 
 ## References
 
