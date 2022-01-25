@@ -33,6 +33,22 @@ and
 
 <img src="https://render.githubusercontent.com/render/math?math=\vec v"> is the vector from the center of the particle to the force contact, and <img src="https://render.githubusercontent.com/render/math?math=\vec c"> is the chord for a given force. The sums (and the index <img src="https://render.githubusercontent.com/render/math?math=i">) run over every force acting on the particle, characterized by a magnitude <img src="https://render.githubusercontent.com/render/math?math=f_i">, angular position <img src="https://render.githubusercontent.com/render/math?math=\beta_i">, and contact angle <img src="https://render.githubusercontent.com/render/math?math=\alpha_i">.
 
+## Optimization Methods
+
+After making an initial guess about the location, direction, and magnitude of each force acting on the particle, we refine these values using a nonlinear fit to the analytic solution discussed earlier. There are several different possible optimization methods that can be used, which will likely vary in the final accuracy and evaluation speed. In this section, we discuss several of the methods that can be passed to the `pepe.analysis.forceOptimize()` function via the `method` keyword argument.
+
+**tl;dr**
+
+- `method='powell'` can give the highest accuracy (as low as \~.01% error), but evaluation times are long  (\~3000 function calls) and it is not always stable.
+- `method='cobyla'` evaluates the fastest (\~50 function calls), but is not as accurate (~%10 error) 
+- `method='nelder'` or `method='bfgs'` are the middle of the road with moderate accuracy (\~.1%-1% error) and evaluation time (\~200 function calls)
+
+**Test Cases**
+
+In the following sections, we test the various optimization methods using the same randomly generated set of synthetic data. Of the 20 test cases, there can be anywhere between 2-4 forces acting on the particle, and the initial guesses have been manually verified to be at least somewhat close to the correct answer (they detect all of the forces, etc.). A uniform distribution of noise is added to the images, giving a signal-to-noise ratio of approximately 20:1.
+
+The evaluation times are measured for the optimizations running on my personal laptop (GS65 Stealth Thin 8RE REV:1.0), which has an Intel i7-8750H (12) @ 4.100GHz processor.
+
 ## References
 
 [1] Daniels, K. E., Kollmer, J. E., & Puckett, J. G. (2017). Photoelastic force measurements in granular materials. Review of Scientific Instruments, 88(5), 051808. https://doi.org/10.1063/1.4983049
