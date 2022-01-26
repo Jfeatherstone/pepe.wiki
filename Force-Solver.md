@@ -87,6 +87,55 @@ As expected, the accuracy of the solver decreases quite considerably with an inc
 
 (If your data is worse than that, I would recommend focusing on your experimental setup before you fine tune this analysis...)
 
+## Handling Noise
+
+In the last section, we have shown that the optimization process is quite robust even when there is a significant amount of noise in a given image. Unfortunately, there is still a very good chance that the whole process will have sub-par results in the presence of noise, primarily due to the initial force guessing algorithm.
+
+To generate the initial guesses of the force magnitudes, we use the average gradient squared (G<sup>2</sup>) of the particle. Since noise introduces widespread variations from pixel to pixel in the image, this method is very sensitive to the amount of noise. To demonstrate this, we show below two synthetic systems of particles, one without noise, and one with a small amount. The magnitudes of the force guesses are drastically different.
+
+![image](https://raw.githubusercontent.com/Jfeatherstone/pepe/master/images/initial_guess_noise.png)
+
+Given the noisy initial guess, the optimizer will almost certainly fail to give a good result, even after thousands of function evaluations. Generally, it is a good idea to guess weaker than what your forces actually are, and this is doing the exact opposite of that. There are a few ways around this issue, which allow you to still get good results from the optimizer, discussed below.
+
+**Improving Image Quality**
+
+Of course your first approach should be to see if there are any sources of noise in your images that can be removed. This could involve adjusting your camera's zoom, aperture, region of interest, etc. As has been mentioned previously, it is much easier to address these types of issues in your experimental setup than in the analysis code.
+
+**Smoothing Images**
+
+Blurring or smoothing your images before generating your initial guesses can help to remove the impact of noise on the force magnitudes. This can be done very easily through many python image packages e.g. in OpenCV:
+
+```
+from pepe.preprocess import checkImageType
+import cv2
+
+image = checkImageType('data/example_file.bmp')
+# (3,3) is the kernel size
+photoelasticChannel = cv2.blur(image[:,:,1], (3,3))
+
+```
+
+You may find it worthwhile to test various blurring procedures; the above example uses a simple averaging method, but Gaussian, median, or bilateral filtering may be better suited to a particular problem. See [here](https://opencv24-python-tutorials.readthedocs.io/en/latest/py_tutorials/py_imgproc/py_filtering/py_filtering.html) for more information.
+
+**Forgoing Force Magnitude Guess**
+
+The optimizers implemented for this library are reasonably efficient, and you may find that you don't actually need an initial guess for the force magnitudes at all. Instead, initializing every force magnitude as some small, reasonable value, such as .1 Newtons, has worked in some cases where the initial guess was much too large. The estimate of <img src="https://render.githubusercontent.com/render/math?math=\beta">, and <img src="https://render.githubusercontent.com/render/math?math=\alpha"> within `pepe.analysis.initialForceSolve()` shouldn't be nearly as susceptible to noise, so something like the following might be worth trying.
+
+```
+# Generate initial guesses for a noisy image
+forceGuessArr, alphaGuessArr, betaGuessArr = initialForceSolve(photoelasticChannel,
+                                                centers, radii, fSigma, pxPerMeter,
+                                                contactPadding, g2MaskPadding,
+                                                contactMaskRadius=contactMaskRadius,
+                                                boundaryMask=maskArr, ignoreBoundary=False)
+
+# Force estimate will be bad anyway, so just throw them away
+for i in range(len(forceGuessArr)):
+    forceGuessArr[i] = np.zeros(len(forceGuessArr[i])) + .1
+```
+
+While the particular value that initialize the forces as shouldn't matter too much, it is not a good idea to leave it at zero, as this will cause the optimizer to take much longer to converge. Once again, guessing lower is almost always better than guess higher; sometimes, it isn't a bad idea to just divide the force guesses in half, even if there is only a small amount of noise.
+
 ## References
 
 [1] Daniels, K. E., Kollmer, J. E., & Puckett, J. G. (2017). Photoelastic force measurements in granular materials. Review of Scientific Instruments, 88(5), 051808. https://doi.org/10.1063/1.4983049
