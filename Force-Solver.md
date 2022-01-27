@@ -48,7 +48,7 @@ In the case that someone has previously used either of these libraries (which ar
 
 - This version does not center around a `particle` struct that contains all of the information about any given particle. The various quantities (active forces, positions, angles, etc.) are left to the user's organization scheme. My reasoning here is that this is much more extensible, since we are not tied to a particular system to run every single analysis -- ie. if we want to quickly test some method, we do not need to spend any time organizing every possible parameter a particle could have into a struct. See the test notebooks for examples of what this looks like, though it is very Python-ish, and thus shouldn't be too jarring to anyone that has worked with numpy/scipy/etc. before.
 
-- 
+- Handling of boundary contacts. See section below.
 
 ## Optimization Methods
 
@@ -93,7 +93,7 @@ In the last section, we have shown that the optimization process is quite robust
 
 To generate the initial guesses of the force magnitudes, we use the average gradient squared (G<sup>2</sup>) of the particle. Since noise introduces widespread variations from pixel to pixel in the image, this method is very sensitive to the amount of noise. To demonstrate this, we show below two synthetic systems of particles, one without noise, and one with a small amount. The magnitudes of the force guesses are drastically different.
 
-![image](https://raw.githubusercontent.com/Jfeatherstone/pepe/master/images/initial_guess_noise.png)
+![image](https://raw.githubusercontent.com/Jfeatherstone/pepe/master/images/example_uses/initial_guess_noise.png)
 
 Given the noisy initial guess, the optimizer will almost certainly fail to give a good result, even after thousands of function evaluations. Generally, it is a good idea to guess weaker than what your forces actually are, and this is doing the exact opposite of that. There are a few ways around this issue, which allow you to still get good results from the optimizer, discussed below.
 
@@ -135,6 +135,53 @@ for i in range(len(forceGuessArr)):
 ```
 
 While the particular value that initialize the forces as shouldn't matter too much, it is not a good idea to leave it at zero, as this will cause the optimizer to take much longer to converge. Once again, guessing lower is almost always better than guess higher; sometimes, it isn't a bad idea to just divide the force guesses in half, even if there is only a small amount of noise.
+
+## Boundary Contacts
+
+Many granular systems can have very important interactions with objects outside of particle-particle interactions, as in the case of a hopper, drum, or annulus. This library can identify contacts with arbitrary non-particle objects so long as this information is provided to `pepe.analysis.initialForceSolve` via the `boundaryMask` and `ignoreBoundaries` keywords. By default, the latter value will be set to False, and no contacts outside of those between particles will be accounted for. By setting this latter value to True (but leaving `boundaryMask` alone), the solver will assuming your particles are in a rectangular box, defined by the upper-most, lower-most, left-most, and right-most particles.
+
+If your geometry is more complicated than a simple rectangular box, you can define an arbitrary boundary using the `boundaryMask` keyword. This value should be an array (preferably of some integer type) that has 0's everywhere that represents a boundary, and 1's everywhere else. Below is an example that we will examine, which consists of a general cross-like shape, with some curved portions towards the edges.
+
+![image](https://raw.githubusercontent.com/Jfeatherstone/pepe/master/images/example_uses/example_mask.png)
+
+This particular example is from an experiment that involves pushing particles through a channel, with two boundary particles at the center, with separation slightly less than the particles (so that the central ones have to force their way through). This mask was constructed with the following code:
+
+```
+from pepe.preprocess import crossMask, rectMask, circularMask, mergeMasks
+
+# Create a cross-shaped channel, with some parts on the ends
+maskArr = crossMask(image.shape, xlim=np.array([460, 810]), ylim=np.array([350, 700]))
+
+semiCircleMask = mergeMasks(np.array([rectMask(image.shape, corner=np.array([0,400]), dimensions=np.array([200, 500])),
+                             circularMask(image.shape, np.array([195, 635]), np.mean(radii)+7)]),
+                           signs=np.array([1,-1], dtype=np.int16)) 
+
+semiCircleMask2 = mergeMasks(np.array([rectMask(image.shape, corner=np.array([0,400]), dimensions=np.array([200, 500])),
+                             circularMask(image.shape, np.array([175, 635]), np.mean(radii)+7)]),
+                           signs=np.array([1,-1], dtype=np.int16)) 
+
+listOfMasks = np.array([maskArr,
+                       semiCircleMask,
+                       semiCircleMask2[::-1]])
+
+maskArr = mergeMasks(listOfMasks, signs=np.array([1,-1,-1], dtype=np.int16))
+```
+
+Now I'll admit this isn't the cleanest code, but it demonstrates how you can build an arbitrarily complex mask from simple shapes, and the `pepe.preprocess.mergeMasks()` method. See the documentation for these methods for more info, but now that we have a mask, we can detect contacts with the wall.
+
+This is done via the `pepe.analysis.detectWallContacts()` method and has a whole host of keyword arguments that won't be discussed here (see the documentation for info). It generally functions by looking at which areas of a particle are closest to the boundary, clustering these points together, and then applying a mask around the edge of each region to give a guess for the initial force.
+
+I would like to note in particular about it's behavior around extended wall contacts, as might be seen in the previously shown example mask (this is the reason I have chosen that one to show off). You can imagine that a particle in the vertically oriented channel, either towards the top or bottom, could have a contact with the wall that doesn't exist at only a single point, but across a larger distance. In this case, there is some ambiguity as to how to deal with this, since `pepe.simulate.genSyntheticResponse()` -- the method used in the optimization -- cannot handle a non-point contact easily. We have a few options:
+
+1. Just use a discrete force at the center of the extended contact. Computationally very simple, but doesn't capture the real physics very well.
+
+2. Simulate an extended contact by adding a dense set of contact forces that are constrained by some total magnitude of force. Optimization wise, this isn't -- in theory -- so expensive, since such a force would still be characterized by 3 parameters: the total magnitude of force, the center of the region, and the extent of the region (assuming all forces have <img src="https://render.githubusercontent.com/render/math?math=\alpha = 0">). Unfortunately, it does actually end up being computationally expensive, because the `pepe.simulate.genSyntheticResponse()` method's evaluation time scales with the number of forces acting on the particle, therefore making each optimization step much more costly.
+
+3. Accept discrete forces, but simply put several of them in. This is the method that is currently implemented. The amount of forces that are added is variable via the `maxContactExtent` keyword for `pepe.analysis.detectWallContacts()`. This is a happy medium between the first two options, and seems to mostly be able to recreate the proper photoelastic patterns, as shown below.
+
+![image](https://raw.githubusercontent.com/Jfeatherstone/pepe/master/images/example_uses/space_jam_test.png)
+
+The second option may be worth looking into, to see if there is a way to make it less computationally expensive, but I have not done this yet.
 
 ## References
 
