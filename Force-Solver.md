@@ -48,7 +48,23 @@ In the case that someone has previously used either of these libraries (which ar
 
 - This version does not center around a `particle` struct that contains all of the information about any given particle. The various quantities (active forces, positions, angles, etc.) are left to the user's organization scheme. My reasoning here is that this is much more extensible, since we are not tied to a particular system to run every single analysis -- ie. if we want to quickly test some method, we do not need to spend any time organizing every possible parameter a particle could have into a struct. See the test notebooks for examples of what this looks like, though it is very Python-ish, and thus shouldn't be too jarring to anyone that has worked with numpy/scipy/etc. before.
 
+Note that the final arrays generated from force-solving (eg. force magnitudes, alphas, and betas) tend to have the structure:
+
+```
+forceArr[particleIndex]
+        [forceIndex]
+        [timeIndex]
+```
+
+This is reminiscent of the struct format from previous implementations, in that all of the forces for a single particle can be easily accessed by taking eg. `forceArr[0]`. See documentation for `pepe.utils.rectangularizeForceArrays()`.
+
 - Handling of boundary contacts. See section below.
+
+- There is significantly more control over the optimization process (see several subsequent sections). This includes doing multiple rounds of optimizations with different parameters -- eg. first vary alpha, but keep force constant, then vary force, and keep alpha constant --, selection of optimization method, and changing bounds/tolerances for the free parameters.
+
+- This library includes a full pipeline function -- `pepe.auto.forceSolve()` -- that takes in the name of a directory and outputs forces, particle positions, etc. for all frames contained in that directory. This function can reuse the settings passed to a previous call, which makes running new data sets very simple.
+
+- 
 
 ## Optimization Methods
 
